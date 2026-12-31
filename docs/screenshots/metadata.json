@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-12-31T12:57:02.962Z",
+  "browser": "Chromium 161.0.8219.4",
+  "syntheticDataOnly": true,
+  "loopbackOnly": true,
+  "images": [
+    {
+      "file": "demo-desktop.png",
+      "viewport": "1440x1100",
+      "state": "seeded React demo"
+    },
+    {
+      "file": "demo-mobile.png",
+      "viewport": "390x844",
+      "state": "seeded React demo, touch context"
+    },
+    {
+      "file": "widget-keyboard.png",
+      "viewport": "desktop",
+      "state": "native radio focus after three ArrowRight keys"
+    },
+    {
+      "file": "widget-error.png",
+      "viewport": "1000x800",
+      "state": "synthetic HTTP 400 provider response"
+    }
+  ]
+}

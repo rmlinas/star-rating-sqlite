@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Plain HTML integration of the synthetic star-rating demo.">
+    <title>Star Rating · Plain HTML demo</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header className="hero compact">
+      <div className="hero-inner">
+        <p className="eyebrow">PLAIN HTML · CUSTOM ELEMENT</p>
+        <h1>No frontend framework required.</h1>
+        <p className="intro">This page loads the same web component as the React demo.</p>
+        <div className="badge">Synthetic data · loopback demo</div>
+      </div>
+    </header>
+    <main>
+      <article class="card standalone-card">
+        <p class="card-type">DOCUMENT EXAMPLE</p>
+        <h2>Integration notes</h2>
+        <p>This fictional document demonstrates a stable item ID, server-confirmed aggregates, and an anonymous per-item identity.</p>
+        <star-rating id="plain-rating" api-url="/api/v1/ratings" item-id="demo-article" label="Rate this document"></star-rating>
+        <p id="plain-confirmation" class="plain-confirmation" aria-live="polite"></p>
+      </article>
+      <p><a href="/">Open the React demonstration</a></p>
+    </main>
+    <script type="module" src="/plain.js"></script>
+  </body>
+</html>

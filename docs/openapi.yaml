@@ -1,0 +1,315 @@
+openapi: 3.1.0
+info:
+  title: Star Rating SQLite API
+  version: 0.1.0
+  description: Atomic, privacy-conscious 1–5 ratings for stable article, product, or document IDs.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+tags:
+  - name: public
+  - name: admin
+paths:
+  /api/v1/ratings/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [public]
+      summary: Read only the intended public aggregate
+      operationId: getAggregate
+      responses:
+        '200':
+          description: Aggregate or an empty aggregate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Aggregate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/ratings:
+    post:
+      tags: [public]
+      summary: Create, update, or idempotently replay a vote
+      operationId: submitVote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteInput'
+      responses:
+        '200':
+          description: Repeat vote, update, or replay of an existing submission
+          headers:
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResponse'
+        '201':
+          description: New vote or replay of a submission that originally returned 201
+          headers:
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Submission ID conflict or item/aggregate capacity reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Item ID permanently retired by an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/admin/purge-expired:
+    post:
+      tags: [admin]
+      summary: Delete one bounded batch of expired individual records
+      operationId: purgeExpired
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Purge counts; repeat while complete is false
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/admin/ratings/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    delete:
+      tags: [admin]
+      summary: Delete an item aggregate and all individual records; permanently retire the item ID
+      operationId: deleteItem
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Item deleted and retired; stale retries and later votes receive 410
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Item not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /healthz:
+    get:
+      summary: Check process and database health
+      operationId: health
+      responses:
+        '200':
+          description: Service and database are reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Server-side admin token; never embed it in browser code.
+  parameters:
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ItemId'
+  schemas:
+    ItemId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+      examples: [article-123, product:42, document_2026.04]
+    Aggregate:
+      type: object
+      additionalProperties: false
+      required: [itemId, count, average]
+      properties:
+        itemId:
+          $ref: '#/components/schemas/ItemId'
+        count:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        average:
+          type: [number, 'null']
+          minimum: 1
+          maximum: 5
+          description: Half-up rounded to two decimals; null exactly when count is zero.
+    VoteInput:
+      type: object
+      additionalProperties: false
+      required: [itemId, vote, voterId, submissionId]
+      properties:
+        itemId:
+          $ref: '#/components/schemas/ItemId'
+        vote:
+          type: integer
+          minimum: 1
+          maximum: 5
+        voterId:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_-]{16,128}$'
+          description: Independent cryptographically random identity per item.
+        submissionId:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_-]{8,128}$'
+          description: Unique per intended action; reused only for its retries.
+        website:
+          type: string
+          maxLength: 0
+          description: Honeypot; omit it or send an empty string.
+    VoteResponse:
+      type: object
+      additionalProperties: false
+      required: [itemId, count, average, vote, changed, replayed]
+      properties:
+        itemId:
+          $ref: '#/components/schemas/ItemId'
+        count:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        average:
+          type: [number, 'null']
+          minimum: 1
+          maximum: 5
+        vote:
+          type: integer
+          minimum: 1
+          maximum: 5
+        changed:
+          type: boolean
+        replayed:
+          type: boolean
+    PurgeResult:
+      type: object
+      additionalProperties: false
+      required: [purgedVotes, purgedSubmissions, complete]
+      properties:
+        purgedVotes:
+          type: integer
+          minimum: 0
+          maximum: 500
+        purgedSubmissions:
+          type: integer
+          minimum: 0
+          maximum: 500
+        complete:
+          type: boolean
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+  responses:
+    BadRequest:
+      description: Invalid JSON, field, identifier, or path
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid admin bearer token
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BodyTooLarge:
+      description: JSON body exceeds 4096 bytes
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: Content-Type must be application/json with UTF-8
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Fixed-window limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StorageUnavailable:
+      description: Generic storage/provider failure; internals are intentionally omitted
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            const: '5'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
